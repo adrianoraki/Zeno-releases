@@ -90,11 +90,9 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          # 4.6: o instalador com tema escuro precisa do Inno Setup 6.6 ou mais novo
-          $atual = if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion } else { '0' }
-          "Inno Setup no runner: $atual"
-          if (-not (Test-Path $iscc) -or [version]($atual -replace '[^\d.].*$','') -lt [version]'6.6') { choco upgrade innosetup -y --no-progress; if ($LASTEXITCODE) { throw 'Falha ao instalar o Inno Setup' } }
-          "Inno Setup usado: $((Get-Item $iscc).VersionInfo.ProductVersion)"
+          # 4.6: o instalador com tema escuro precisa do Inno Setup 6.6 ou mais novo (o runner já tem; se não tiver, instala)
+          choco upgrade innosetup -y --no-progress
+          if ($LASTEXITCODE) { throw 'Falha ao instalar o Inno Setup' }
           function Montar([string]$v, [string]$saida) {
             Remove-Item -Recurse -Force zeno\dist\csharp -ErrorAction SilentlyContinue
             dotnet build zeno/src/Zeno/Zeno.csproj -c Release -nologo "-p:Version=$v" -o zeno\dist\csharp
