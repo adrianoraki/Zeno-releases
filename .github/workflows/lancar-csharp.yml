@@ -175,7 +175,7 @@ jobs:
           Set-ItemProperty -Path 'HKCU:\Software\ZenoLic' -Name Visto -Value $visto
           Set-ItemProperty -Path 'HKCU:\Software\ZenoLic' -Name Validade -Value 'sem prazo'
           # config com uma chave que o Zeno não conhece (tem que sobreviver) e sem limpeza automática
-          $cfg = '{"Tema":"claro","Escala":0.9,"Mascote":true,"LimpezaAuto":false,"AtualizarSozinho":true,"ChaveDoTesteCI":"fica","Kivo":{"Compartilhar":true,"AceitarPedidos":true}}'
+          $cfg = '{"Tema":"claro","Escala":0.9,"EscalaV35":true,"Mascote":true,"LimpezaAuto":false,"AtualizarSozinho":true,"ChaveDoTesteCI":"fica","Kivo":{"Compartilhar":true,"AceitarPedidos":true}}'
           [IO.File]::WriteAllText((Join-Path $dados 'config.json'), $cfg, (New-Object Text.UTF8Encoding $true))
           $bk = '{"testeci":{"Path":"HKCU:\\Software\\ZenoTesteCI","Name":"Valor","Type":"DWord","Existia":false,"Valor":null}}'
           [IO.File]::WriteAllText((Join-Path $dados 'backup.json'), $bk, (New-Object Text.UTF8Encoding $true))
