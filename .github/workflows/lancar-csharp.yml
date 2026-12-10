@@ -150,8 +150,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = gh release view --repo ${{ github.repository }} --json tagName --jq .tagName
-          if ([version]($tag -replace '^v', '') -ge [version]'4.0') { throw "A última publicada ($tag) já é em C#: o teste PowerShell -> C# precisa de uma em PowerShell" }
+          # a última versão em PowerShell publicada (antes da 4.0): é a que a família pode ainda ter
+          $tag = gh release list --repo adrianoraki/Zeno-releases --limit 100 --json tagName --jq '.[].tagName' | Where-Object { try { [version]($_ -replace '^v', '') -lt [version]'4.0' } catch { $false } } | Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
+          if (-not $tag) { throw 'Não achei nenhuma versão em PowerShell publicada' }
           gh release download $tag --repo ${{ github.repository }} --pattern 'Zeno-Setup.exe' --dir saida\powershell
           "Versão PowerShell: $tag"
 
