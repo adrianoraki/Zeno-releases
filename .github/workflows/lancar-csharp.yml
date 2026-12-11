@@ -244,6 +244,14 @@ jobs:
           $depois = Foto
           foreach ($k in $antes.Config.PSObject.Properties.Name) {
             if ($k -eq 'VersaoVista') { continue }   # muda de propósito: o Zeno mostrou as novidades
+            # num grupo (ex.: Kivo), o Zeno pode completar com os padroes que faltavam: confere so as chaves que ja existiam
+            if ($antes.Config.$k -is [System.Management.Automation.PSCustomObject]) {
+              foreach ($s in $antes.Config.$k.PSObject.Properties.Name) {
+                $a = $antes.Config.$k.$s | ConvertTo-Json -Depth 10 -Compress; $d = $depois.Config.$k.$s | ConvertTo-Json -Depth 10 -Compress
+                if ($a -ne $d) { throw "config.json: $k.$s mudou ($a -> $d)" }
+              }
+              continue
+            }
             $a = $antes.Config.$k | ConvertTo-Json -Depth 10 -Compress; $d = $depois.Config.$k | ConvertTo-Json -Depth 10 -Compress
             if ($a -ne $d) { throw "config.json: $k mudou ($a -> $d)" }
           }
