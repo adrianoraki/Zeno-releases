@@ -202,7 +202,8 @@ jobs:
       - name: "PowerShell -> C#: atualizar como o Zeno PowerShell atualiza"
         shell: powershell
         run: |
-          $dados = Join-Path $env:APPDATA 'Zeno'; $app = Join-Path $env:USERPROFILE 'Zeno'
+          # 5.0: o Zeno em C# vai para Arquivos de Programas; na pasta antiga fica só o Zeno.ps1 pequeno (repassa para lá)
+          $dados = Join-Path $env:APPDATA 'Zeno'; $app = Join-Path $env:USERPROFILE 'Zeno'; $pf = Join-Path $env:ProgramFiles 'Zeno'
           function Foto {
             $c = Get-Content (Join-Path $dados 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
             $l = Get-ItemProperty 'HKCU:\Software\ZenoLic'
@@ -228,10 +229,12 @@ jobs:
           # a janela PowerShell fecha (ReallyClose): aqui, fechando o processo
           $velho | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           $z = $null
-          for ($i = 0; $i -lt 60 -and -not $z; $i++) { Start-Sleep 1; $z = Get-Process Zeno -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$app\Zeno.exe" -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
+          for ($i = 0; $i -lt 60 -and -not $z; $i++) { Start-Sleep 1; $z = Get-Process Zeno -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$pf\Zeno.exe" -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
           Get-Content (Join-Path $dados 'log.txt') -Tail 25
-          if (-not $z) { throw 'O Zeno.exe novo não abriu' }
-          $fv = (Get-Item "$app\Zeno.exe").VersionInfo.FileVersion
+          if (-not $z) { throw 'O Zeno.exe novo não abriu (em Arquivos de Programas)' }
+          if (Test-Path "$app\Zeno.exe") { throw 'O Zeno antigo continua na pasta do usuario' }
+          if (-not (Test-Path "$app\Zeno.ps1")) { throw 'Faltou o Zeno.ps1 pequeno na pasta antiga' }
+          $fv = (Get-Item "$pf\Zeno.exe").VersionInfo.FileVersion
           "Zeno.exe aberto: $fv (pid $($z.Id))"
           if (-not $fv.StartsWith('${{ needs.montar.outputs.versao }}')) { throw "Zeno.exe com a versão errada: $fv" }
           Start-Sleep 15
@@ -280,7 +283,7 @@ jobs:
       - name: "C# -> C#: atualizar como o Zeno em C# atualiza"
         shell: powershell
         run: |
-          $dados = Join-Path $env:APPDATA 'Zeno'; $app = Join-Path $env:USERPROFILE 'Zeno'
+          $dados = Join-Path $env:APPDATA 'Zeno'; $app = Join-Path $env:ProgramFiles 'Zeno'   # 5.0: Arquivos de Programas
           $z = Get-Process Zeno | Where-Object { $_.Path -eq "$app\Zeno.exe" } | Select-Object -First 1
           if (-not $z) { throw 'O Zeno em C# não está aberto' }
           # o mesmo código do Zeno (Zeno.Core): pendente.json e o instalador sem /zenofica=1; depois o Zeno fecha
@@ -308,7 +311,7 @@ jobs:
         shell: powershell
         run: |
           $app = Join-Path $env:USERPROFILE 'Zeno'
-          $z = Get-Process Zeno | Where-Object { $_.Path -eq "$app\Zeno.exe" } | Select-Object -First 1
+          $z = Get-Process Zeno | Where-Object { $_.Path -eq (Join-Path $env:ProgramFiles 'Zeno\Zeno.exe') } | Select-Object -First 1
           # como o Zeno em C# roda o instalador: sem /zenofica=1, e fecha
           $p = Start-Process saida\powershell\Zeno-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
           Start-Sleep 2
@@ -339,6 +342,14 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          ZENO_ASSINATURA: ${{ secrets.ZENO_ASSINATURA }}
         run: |
           $v = '${{ needs.montar.outputs.versao }}'
-          gh release create "v$v" saida\versao\Zeno-Setup.exe saida\versao\Zeno-Setup.exe.sha256 --repo ${{ github.repository }} --title "Zeno $v" --notes-file saida\versao\notas.md
+          # 5.0: assina o instalador com a chave do Luis (segredo ZENO_ASSINATURA). O Zeno 5.0+ só instala o que tiver a assinatura.
+          if (-not $env:ZENO_ASSINATURA) { throw 'Falta o segredo ZENO_ASSINATURA (a chave que assina as versões). Nada foi publicado.' }
+          $rsa = [System.Security.Cryptography.RSA]::Create(); $rsa.ImportFromPem($env:ZENO_ASSINATURA)
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path saida\versao\Zeno-Setup.exe))
+          $sig = $rsa.SignData($bytes, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          if (-not $rsa.VerifyData($bytes, $sig, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)) { throw 'A assinatura não conferiu' }
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path saida\versao) 'Zeno-Setup.exe.sig'), [Convert]::ToBase64String($sig))
+          gh release create "v$v" saida\versao\Zeno-Setup.exe saida\versao\Zeno-Setup.exe.sha256 saida\versao\Zeno-Setup.exe.sig --repo ${{ github.repository }} --title "Zeno $v" --notes-file saida\versao\notas.md
